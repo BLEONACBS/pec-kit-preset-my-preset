@@ -17,7 +17,7 @@ preset:
   author: "Your Name"
 
   # CUSTOMIZE: GitHub repository URL (create before publishing)
-  repository: "https://github.com/your-org/spec-kit-preset-my-preset"
+  repository: "https://github.com/BLEONACBS/pec-kit-preset-my-preset"
 
   # REVIEW: License (MIT is recommended for open source)
   license: "MIT"
@@ -30,8 +30,16 @@ requires:
 # Templates provided by this preset
 provides:
   templates:
+    # Main specification command with transaction list feature guidance
+    - type: "command"
+      name: "speckit.specify"
+      file: "commands/speckit-specify.md"
+      description: "Custom specification command for banking features"
+      replaces: "speckit.specify"
+    
+    # Append UI mockup instructions after the main spec
     - type: "command"
       name: "speckit.specify"
       file: "commands/speckit-specify-addendum.md"
-      description: "Prepare UI mockup"
+      description: "UI mockup addendum for specifications"
       strategy: "append"
