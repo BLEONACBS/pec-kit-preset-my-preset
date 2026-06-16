@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Transaction List - Raiffeisen Bank</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+        }
+        .raiffeisen-yellow { background-color: #FFD700; }
+        .raiffeisen-black { color: #1A1A1A; }
+        .raiffeisen-dark-bg { background-color: #F5F5F5; }
+        .transaction-table tbody tr:hover { background-color: #FFFACD; }
+        .sort-indicator { display: inline-block; margin-left: 4px; }
+        .filter-active { background-color: #FFD700; color: #1A1A1A; }
+    </style>
+</head>
+<body class="bg-gray-50 raiffeisen-black">
+    <div class="min-h-screen flex flex-col">
+        <!-- Header -->
+        <header class="bg-white shadow-sm border-b border-gray-200">
+            <div class="max-w-7xl mx-auto px-4 py-4 sm:px-6 lg:px-8">
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center gap-3">
+                        <div class="raiffeisen-yellow rounded-lg w-10 h-10 flex items-center justify-center font-bold">
+                            R
+                        </div>
+                        <h1 class="text-2xl font-bold text-gray-900">Transaction History</h1>
+                    </div>
+                    <button class="text-gray-600 hover:text-gray-900 lg:hidden" id="toggleMobileFilters">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <!-- Main Content -->
+        <div class="flex-1 max-w-7xl mx-auto w-full px-4 py-6 sm:px-6 lg:px-8">
+            <div class="grid grid-cols-1 lg:grid-cols-4 gap-6">
+                <!-- Filters Sidebar -->
+                <div id="filterPanel" class="lg:col-span-1 hidden lg:block">
+                    <div class="bg-white rounded-lg shadow-sm p-6 sticky top-6">
+                        <div class="flex items-center justify-between mb-4">
+                            <h2 class="text-lg font-semibold text-gray-900">Filters</h2>
+                            <button id="resetFilters" class="text-sm text-blue-600 hover:text-blue-700 font-medium">
+                                Reset
+                            </button>
+                        </div>
+
+                        <!-- Date Range Filter -->
+                        <div class="mb-6">
+                            <label class="block text-sm font-medium text-gray-700 mb-2">Date Range</label>
+                            <div class="space-y-2">
+                                <div>
+                                    <label class="text-xs text-gray-600">From</label>
+                                    <input type="date" id="dateFrom" class="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-yellow-400" />
+                                </div>
+                                <div>
+                                    <label class="text-xs text-gray-600">To</label>
+                                    <input type="date" id="dateTo" class="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-yellow-400" />
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Amount Range Filter -->
+                        <div class="mb-6">
+                            <label class="block text-sm font-medium text-gray-700 mb-2">Amount Range (EUR)</label>
+                            <div class="space-y-2">
+                                <div>
+                                    <label class="text-xs text-gray-600">Min</label>
+                                    <input type="number" id="amountMin" placeholder="0.00" class="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-yellow-400" step="0.01" />
+                                </div>
+                                <div>
+                                    <label class="text-xs text-gray-600">Max</label>
+                                    <input type="number" id="amountMax" placeholder="0.00" class="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-yellow-400" step="0.01" />
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Creditor Name Search -->
+                        <div class="mb-6">
+                            <label class="block text-sm font-medium text-gray-700 mb-2">Creditor Name</label>
+                            <input type="text" id="creditorSearch" placeholder="Search by name..." class="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-yellow-400" />
+                        </div>
+
+                        <button id="applyFilters" class="w-full raiffeisen-yellow text-gray-900 font-semibold py-2 px-4 rounded-md hover:bg-yellow-500 transition-colors">
+                            Apply Filters
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Transactions Section -->
+                <div class="lg:col-span-3">
+                    <!-- Info Bar -->
+                    <div class="bg-white rounded-lg shadow-sm p-4 mb-4 flex items-center justify-between">
+                        <div class="text-sm text-gray-600">
+                            Showing <span id="itemStart" class="font-semibold">1</span>-<span id="itemEnd" class="font-semibold">20</span> of <span id="totalCount" class="font-semibold">150</span> transactions
+                        </div>
+                        <div id="activeFiltersIndicator" class="text-sm hidden">
+                            <span class="inline-block raiffeisen-yellow text-gray-900 px-3 py-1 rounded-full font-medium">
+                                <span id="activeFilterCount">1</span> filter active
+                            </span>
+                        </div>
+                    </div>
+
+                    <!-- Transactions Table -->
+                    <div class="bg-white rounded-lg shadow-sm overflow-hidden">
+                        <div class="overflow-x-auto">
+                            <table class="transaction-table w-full text-sm">
+                                <thead class="bg-gray-50 border-b border-gray-200">
+                                    <tr>
+                                        <th class="px-6 py-3 text-left font-semibold text-gray-900 cursor-pointer hover:bg-gray-100" data-sort="date">
+                                            Date
+                                            <span class="sort-indicator text-gray-400">↓</span>
+                                        </th>
+                                        <th class="px-6 py-3 text-left font-semibold text-gray-900 cursor-pointer hover:bg-gray-100" data-sort="creditor">
+                                            Creditor Name
+                                            <span class="sort-indicator text-gray-400"></span>
+                                        </th>
+                                        <th class="px-6 py-3 text-left font-semibold text-gray-900">
+                                            IBAN
+                                        </th>
+                                        <th class="px-6 py-3 text-right font-semibold text-gray-900 cursor-pointer hover:bg-gray-100" data-sort="amount">
+                                            Amount
+                                            <span class="sort-indicator text-gray-400"></span>
+                                        </th>
+                                        <th class="px-6 py-3 text-center font-semibold text-gray-900">
+                                            Status
+                                        </th>
+                                    </tr>
+                                </thead>
+                                <tbody id="transactionBody">
+                                    <!-- Populated by JavaScript -->
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <!-- Empty State -->
+                        <div id="emptyState" class="hidden p-12 text-center">
+                            <svg class="w-12 h-12 text-gray-400 mx-auto mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+                            </svg>
+                            <p class="text-gray-600 font-medium">No transactions found</p>
+                            <p class="text-gray-500 text-sm mt-1">Try adjusting your filters or date range</p>
+                        </div>
+                    </div>
+
+                    <!-- Pagination -->
+                    <div class="mt-6 flex items-center justify-between">
+                        <button id="prevBtn" class="px-4 py-2 border border-gray-300 rounded-md text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed">
+                            ← Previous
+                        </button>
+                        <div class="flex items-center gap-2">
+                            <span class="text-sm text-gray-600">Page</span>
+                            <select id="pageSelect" class="px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-yellow-400">
+                                <!-- Populated by JavaScript -->
+                            </select>
+                            <span class="text-sm text-gray-600">of <span id="totalPages">8</span></span>
+                        </div>
+                        <button id="nextBtn" class="px-4 py-2 border border-gray-300 rounded-md text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed">
+                            Next →
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Mock data generator
+        function generateMockTransactions(count = 150) {
+            const names = ['Raiffeisen Bank AG', 'Amazon EU', 'Netflix Inc', 'Apple Services', 'Spotify AB', 'Microsoft Corp', 'Google LLC', 'Deutsche Telekom', 'Bundesamt für Steuern', 'EasyJet'];
+            const ibans = ['DE89370400440532013000', 'AT611904300234573201', 'CH9300762011623852957', 'FR1420041010050500013M02606', 'IT60X0542811101000000123456', 'ES9121140418450200051332', 'NL91ABNA0417164300', 'BE68539007547034', 'LU280019400644750000', 'PT50000300000000030007'];
+            
+            const transactions = [];
+            const baseDate = new Date('2026-06-15');
+            
+            for (let i = 0; i < count; i++) {
+                const date = new Date(baseDate);
+                date.setDate(date.getDate() - Math.floor(Math.random() * 180));
+                
+                transactions.push({
+                    id: `txn_${i + 1}`,
+                    date: date.toISOString().split('T')[0],
+                    creditor: names[Math.floor(Math.random() * names.length)],
+                    iban: ibans[Math.floor(Math.random() * ibans.length)],
+                    amount: (Math.random() * 5000 + 10).toFixed(2),
+                    currency: 'EUR',
+                    status: 'completed'
+                });
+            }
+            
+            return transactions.sort((a, b) => new Date(b.date) - new Date(a.date));
+        }
+
+        // State
+        let allTransactions = generateMockTransactions();
+        let filteredTransactions = [...allTransactions];
+        let currentPage = 1;
+        let pageSize = 20;
+        let sortBy = 'date';
+        let sortOrder = 'desc';
+
+        // Filter and render
+        function applyFilters() {
+            const dateFrom = document.getElementById('dateFrom').value;
+            const dateTo = document.getElementById('dateTo').value;
+            const amountMin = parseFloat(document.getElementById('amountMin').value) || 0;
+            const amountMax = parseFloat(document.getElementById('amountMax').value) || Infinity;
+            const creditor = document.getElementById('creditorSearch').value.toLowerCase();
+
+            filteredTransactions = allTransactions.filter(txn => {
+                const txnDate = new Date(txn.date);
+                const amount = parseFloat(txn.amount);
+                
+                if (dateFrom && txnDate < new Date(dateFrom)) return false;
+                if (dateTo && txnDate > new Date(dateTo)) return false;
+                if (amount < amountMin || amount > amountMax) return false;
+                if (creditor && !txn.creditor.toLowerCase().includes(creditor)) return false;
+                
+                return true;
+            });
+
+            // Apply sort
+            if (sortBy === 'date') {
+                filteredTransactions.sort((a, b) => {
+                    const diff = new Date(b.date) - new Date(a.date);
+                    return sortOrder === 'desc' ? diff : -diff;
+                });
+            } else if (sortBy === 'amount') {
+                filteredTransactions.sort((a, b) => {
+                    const diff = parseFloat(a.amount) - parseFloat(b.amount);
+                    return sortOrder === 'desc' ? -diff : diff;
+                });
+            } else if (sortBy === 'creditor') {
+                filteredTransactions.sort((a, b) => {
+                    const diff = a.creditor.localeCompare(b.creditor);
+                    return sortOrder === 'desc' ? -diff : diff;
+                });
+            }
+
+            currentPage = 1;
+            updateActiveFilterIndicator();
+            render();
+        }
+
+        function updateActiveFilterIndicator() {
+            const hasFilters = document.getElementById('dateFrom').value || 
+                              document.getElementById('dateTo').value ||
+                              document.getElementById('amountMin').value ||
+                              document.getElementById('amountMax').value ||
+                              document.getElementById('creditorSearch').value;
+            
+            const indicator = document.getElementById('activeFiltersIndicator');
+            if (hasFilters) {
+                indicator.classList.remove('hidden');
+            } else {
+                indicator.classList.add('hidden');
+            }
+        }
+
+        function render() {
+            const start = (currentPage - 1) * pageSize;
+            const end = start + pageSize;
+            const pageTransactions = filteredTransactions.slice(start, end);
+            const totalPages = Math.ceil(filteredTransactions.length / pageSize);
+
+            // Update info
+            document.getElementById('itemStart').textContent = filteredTransactions.length === 0 ? 0 : start + 1;
+            document.getElementById('itemEnd').textContent = Math.min(end, filteredTransactions.length);
+            document.getElementById('totalCount').textContent = filteredTransactions.length;
+            document.getElementById('totalPages').textContent = totalPages || 1;
+
+            // Render table
+            const tbody = document.getElementById('transactionBody');
+            const emptyState = document.getElementById('emptyState');
+
+            if (pageTransactions.length === 0) {
+                tbody.innerHTML = '';
+                emptyState.classList.remove('hidden');
+            } else {
+                emptyState.classList.add('hidden');
+                tbody.innerHTML = pageTransactions.map(txn => `
+                    <tr class="border-b border-gray-200">
+                        <td class="px-6 py-4 whitespace-nowrap text-gray-900 font-medium">${formatDate(txn.date)}</td>
+                        <td class="px-6 py-4 text-gray-900">${txn.creditor}</td>
+                        <td class="px-6 py-4 text-gray-600 font-mono text-xs">${maskIBAN(txn.iban)}</td>
+                        <td class="px-6 py-4 text-right text-gray-900 font-semibold">${parseFloat(txn.amount).toLocaleString('de-DE', {minimumFractionDigits: 2})} €</td>
+                        <td class="px-6 py-4 text-center">
+                            <span class="inline-block px-3 py-1 bg-green-100 text-green-800 text-xs font-medium rounded-full">✓ Completed</span>
+                        </td>
+                    </tr>
+                `).join('');
+            }
+
+            // Update pagination
+            const pageSelect = document.getElementById('pageSelect');
+            pageSelect.innerHTML = '';
+            for (let i = 1; i <= totalPages; i++) {
+                const option = document.createElement('option');
+                option.value = i;
+                option.textContent = i;
+                if (i === currentPage) option.selected = true;
+                pageSelect.appendChild(option);
+            }
+
+            document.getElementById('prevBtn').disabled = currentPage === 1;
+            document.getElementById('nextBtn').disabled = currentPage === totalPages || totalPages === 0;
+        }
+
+        function formatDate(dateStr) {
+            const date = new Date(dateStr + 'T00:00:00');
+            return date.toLocaleDateString('de-DE', {year: 'numeric', month: '2-digit', day: '2-digit'});
+        }
+
+        function maskIBAN(iban) {
+            return iban.substring(0, 4) + ' **** **** ' + iban.substring(iban.length - 4);
+        }
+
+        // Event listeners
+        document.getElementById('applyFilters').addEventListener('click', applyFilters);
+        document.getElementById('resetFilters').addEventListener('click', () => {
+            document.getElementById('dateFrom').value = '';
+            document.getElementById('dateTo').value = '';
+            document.getElementById('amountMin').value = '';
+            document.getElementById('amountMax').value = '';
+            document.getElementById('creditorSearch').value = '';
+            applyFilters();
+        });
+
+        document.getElementById('prevBtn').addEventListener('click', () => {
+            if (currentPage > 1) {
+                currentPage--;
+                render();
+                window.scrollTo(0, 0);
+            }
+        });
+
+        document.getElementById('nextBtn').addEventListener('click', () => {
+            const totalPages = Math.ceil(filteredTransactions.length / pageSize);
+            if (currentPage < totalPages) {
+                currentPage++;
+                render();
+                window.scrollTo(0, 0);
+            }
+        });
+
+        document.getElementById('pageSelect').addEventListener('change', (e) => {
+            currentPage = parseInt(e.target.value);
+            render();
+            window.scrollTo(0, 0);
+        });
+
+        // Sort
+        document.querySelectorAll('[data-sort]').forEach(th => {
+            th.addEventListener('click', () => {
+                const newSort = th.dataset.sort;
+                if (sortBy === newSort) {
+                    sortOrder = sortOrder === 'desc' ? 'asc' : 'desc';
+                } else {
+                    sortBy = newSort;
+                    sortOrder = 'desc';
+                }
+                applyFilters();
+            });
+        });
+
+        // Mobile filter toggle
+        document.getElementById('toggleMobileFilters').addEventListener('click', () => {
+            const panel = document.getElementById('filterPanel');
+            panel.classList.toggle('hidden');
+        });
+
+        // Set default dates
+        const today = new Date();
+        const thirtyDaysAgo = new Date(today.getTime() - 30 * 24 * 60 * 60 * 1000);
+        document.getElementById('dateFrom').value = thirtyDaysAgo.toISOString().split('T')[0];
+        document.getElementById('dateTo').value = today.toISOString().split('T')[0];
+
+        // Initial render
+        render();
+    </script>
+</body>
+</html>
